@@ -8,6 +8,9 @@ import Accordion from '@mui/material/Accordion';
 import AccordionDetails from '@mui/material/AccordionDetails';
 import AccordionSummary from '@mui/material/AccordionSummary';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import TextField from '@mui/material/TextField';
+import LinkIcon from '@mui/icons-material/Link';
 import Container from '@mui/material/Container';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import Typography from '@mui/material/Typography';
@@ -69,12 +72,15 @@ function HomeFromQuery() {
 	const name = params.get('name')?.trim();
 	const requestedLanguage = params.get('language')?.trim().toLowerCase();
 	const language = isOutputLanguage(requestedLanguage) ? requestedLanguage : 'auto';
+	const level = Number(params.get('intensity'));
+	const intensity = Number.isInteger(level) && level >= 1 && level <= 5 ? level : 3;
 	const vibe = params.get('vibe')?.trim().toLowerCase();
 	const mode = RESPONSE_MODES.find(item => item === vibe) ?? 'roast';
 
 	return (
 		<Home
-			key={JSON.stringify([mode, message, name, language])}
+			key={JSON.stringify([mode, message, name, language, intensity])}
+			initialIntensity={intensity}
 			initialLanguage={language}
 			initialName={name}
 			initialMessage={message}
@@ -84,11 +90,13 @@ function HomeFromQuery() {
 }
 
 function Home({
+	initialIntensity = 3,
 	initialLanguage = 'auto',
 	initialName = '',
 	initialMessage = '',
 	initialMode = 'roast'
 }: {
+	initialIntensity?: number;
 	initialLanguage?: OutputLanguage;
 	initialName?: string;
 	initialMessage?: string;
@@ -98,7 +106,7 @@ function Home({
 	const [message, setMessage] = useState(initialMessage);
 	const [mode, setMode] = useState<ResponseMode>(initialMode);
 	const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>(initialLanguage);
-	const [intensity, setIntensity] = useState(3);
+	const [intensity, setIntensity] = useState(initialIntensity);
 
 	const [roast, setRoast] = useState<string | null>(null);
 
@@ -264,6 +272,30 @@ function Home({
 		}
 	}
 
+	const [showLink, setShowLink] = useState(false);
+	const [copyStatus, setCopyStatus] = useState('');
+	const query = new URLSearchParams({
+		vibe: mode,
+		language: outputLanguage,
+		intensity: String(intensity)
+	});
+	if (name.trim()) query.set('name', name.trim());
+	if (message) query.set('message', message);
+	const shareUrl = `https://roastbro.netlify.app/?${query}`;
+
+	useEffect(() => {
+		setCopyStatus('');
+	}, [shareUrl]);
+
+	async function copyLink() {
+		try {
+			await navigator.clipboard.writeText(shareUrl);
+			setCopyStatus('Link copied');
+		} catch {
+			setCopyStatus('Select the link above to copy it manually.');
+		}
+	}
+
 	function handleAgain() {
 		setMessage('');
 		setRoast(null);
@@ -303,13 +335,13 @@ function Home({
 					flexDirection: 'column',
 					alignItems: 'center',
 					textAlign: 'center',
-					py: { xs: 8, md: 14 }
+					py: { xs: 2, sm: 8, md: 14 }
 				}}
 			>
 				<Typography
 					variant='caption'
 					sx={{
-						display: 'flex',
+						display: { xs: 'none', sm: 'flex' },
 						alignItems: 'center',
 						gap: 1,
 						color: 'secondary.main',
@@ -334,10 +366,11 @@ function Home({
 					id='hero-heading'
 					variant='h1'
 					sx={{
-						mt: 3,
-						mb: 2.25,
+						mt: { xs: 0, sm: 3 },
+						mb: { xs: 0, sm: 2.25 },
 						fontSize: {
-							xs: 'clamp(4rem, 19vw, 6.25rem)',
+							xs: 'clamp(1.4rem, 7vw, 2rem)',
+							sm: '4rem',
 							md: 'clamp(6.25rem, 12vw, 8.9rem)'
 						},
 						textTransform: 'uppercase'
@@ -359,6 +392,7 @@ function Home({
 				<Typography
 					variant='body1'
 					sx={{
+						display: { xs: 'none', sm: 'block' },
 						maxWidth: 440,
 						color: 'text.secondary',
 						fontSize: {
@@ -377,7 +411,7 @@ function Home({
 					disableGutters
 					maxWidth='sm'
 					sx={{
-						mt: { xs: 5, sm: 6.5 },
+						mt: { xs: 2, sm: 6.5 },
 						textAlign: 'left'
 					}}
 				>
@@ -487,6 +521,37 @@ function Home({
 						onSubmit={handleRoast}
 						disabled={isLoading}
 					/>
+
+					<Button
+						fullWidth
+						startIcon={<LinkIcon />}
+						aria-expanded={showLink}
+						onClick={() => {
+							setShowLink(!showLink);
+							setCopyStatus('');
+						}}
+						sx={{ mt: 2, minHeight: 44 }}
+					>
+						{showLink ? 'Hide link' : 'Share link'}
+					</Button>
+					{showLink && (
+						<Box sx={{ mt: 1 }}>
+							<Box sx={{ display: 'flex', gap: 1 }}>
+								<TextField
+									fullWidth
+									size="small"
+									label="Shareable link"
+									value={shareUrl}
+									slotProps={{ input: { readOnly: true } }}
+									onFocus={event => event.target.select()}
+								/>
+								<Button variant="outlined" onClick={copyLink}>Copy</Button>
+							</Box>
+							<Typography role="status" variant="caption" color="text.secondary">
+								{copyStatus || 'Anyone with the link can see the name, message and settings.'}
+							</Typography>
+						</Box>
+					)}
 
 					{isLoading && !audioStarted && !audioUnavailable && <LoadingState />}
 
