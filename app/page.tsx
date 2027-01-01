@@ -22,7 +22,13 @@ import AppShell from '@/components/AppShell';
 import { roastExcuse } from '@/lib/api';
 import { LiveRoastController } from '@/lib/live-roast';
 
-import { OUTPUT_LANGUAGES, RESPONSE_MODES, type OutputLanguage, type ResponseMode } from '@/lib/context';
+import {
+	isOutputLanguage,
+	OUTPUT_LANGUAGES,
+	RESPONSE_MODES,
+	type OutputLanguage,
+	type ResponseMode
+} from '@/lib/context';
 
 import type { LiveRoastPhase } from '@/types/live';
 
@@ -61,12 +67,15 @@ function HomeFromQuery() {
 	const params = useSearchParams();
 	const message = params.get('message')?.slice(0, 600) ?? '';
 	const name = params.get('name')?.trim();
+	const requestedLanguage = params.get('language')?.trim().toLowerCase();
+	const language = isOutputLanguage(requestedLanguage) ? requestedLanguage : 'auto';
 	const vibe = params.get('vibe')?.trim().toLowerCase();
 	const mode = RESPONSE_MODES.find(item => item === vibe) ?? 'roast';
 
 	return (
 		<Home
-			key={JSON.stringify([mode, message, name])}
+			key={JSON.stringify([mode, message, name, language])}
+			initialLanguage={language}
 			initialName={name}
 			initialMessage={message}
 			initialMode={mode}
@@ -75,10 +84,12 @@ function HomeFromQuery() {
 }
 
 function Home({
+	initialLanguage = 'auto',
 	initialName = '',
 	initialMessage = '',
 	initialMode = 'roast'
 }: {
+	initialLanguage?: OutputLanguage;
 	initialName?: string;
 	initialMessage?: string;
 	initialMode?: ResponseMode;
@@ -86,7 +97,7 @@ function Home({
 	const [name, setName] = useState(initialName);
 	const [message, setMessage] = useState(initialMessage);
 	const [mode, setMode] = useState<ResponseMode>(initialMode);
-	const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('auto');
+	const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>(initialLanguage);
 	const [intensity, setIntensity] = useState(3);
 
 	const [roast, setRoast] = useState<string | null>(null);
