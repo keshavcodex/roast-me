@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Accordion from '@mui/material/Accordion';
@@ -21,9 +22,22 @@ import AppShell from '@/components/AppShell';
 import { roastExcuse } from '@/lib/api';
 import { LiveRoastController } from '@/lib/live-roast';
 
-import { type ResponseMode } from '@/lib/context';
+import { OUTPUT_LANGUAGES, RESPONSE_MODES, type OutputLanguage, type ResponseMode } from '@/lib/context';
 
 import type { LiveRoastPhase } from '@/types/live';
+
+const headings: Record<ResponseMode, [string, string]> = {
+	roast: ['Ready to get', 'roasted?'],
+	motivate: ['Need a', 'boost?'],
+	comfort: ['Need a', 'hug?'],
+	senti: ['Feeling', 'deep?'],
+	'savage-motivation': ['Need a', 'push?'],
+	dramatic: ['Cue the', 'drama!'],
+	jealous: ['Feeling', 'green?'],
+	heartbroken: ['Heart', 'aching?'],
+	angry: ['Need to', 'vent?'],
+	chaotic: ['Ready for', 'chaos?']
+};
 
 const errorCopy = {
 	configuration:
@@ -35,12 +49,44 @@ const errorCopy = {
 	response: 'The response came back incomprehensible. Honestly, relatable.'
 };
 
-export default function Home() {
-	const [message, setMessage] = useState('');
-	const [mode, setMode] = useState<ResponseMode>('roast');
-	const [outputLanguage, setOutputLanguage] = useState<
-		'auto' | 'english' | 'hindi' | 'hinglish'
-	>('auto');
+export default function Page() {
+	return (
+		<Suspense fallback={<Home />}>
+			<HomeFromQuery />
+		</Suspense>
+	);
+}
+
+function HomeFromQuery() {
+	const params = useSearchParams();
+	const message = params.get('message')?.slice(0, 600) ?? '';
+	const name = params.get('name')?.trim();
+	const vibe = params.get('vibe')?.trim().toLowerCase();
+	const mode = RESPONSE_MODES.find(item => item === vibe) ?? 'roast';
+
+	return (
+		<Home
+			key={JSON.stringify([mode, message, name])}
+			initialName={name}
+			initialMessage={message}
+			initialMode={mode}
+		/>
+	);
+}
+
+function Home({
+	initialName = '',
+	initialMessage = '',
+	initialMode = 'roast'
+}: {
+	initialName?: string;
+	initialMessage?: string;
+	initialMode?: ResponseMode;
+}) {
+	const [name, setName] = useState(initialName);
+	const [message, setMessage] = useState(initialMessage);
+	const [mode, setMode] = useState<ResponseMode>(initialMode);
+	const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('auto');
 	const [intensity, setIntensity] = useState(3);
 
 	const [roast, setRoast] = useState<string | null>(null);
@@ -113,7 +159,8 @@ export default function Home() {
 					trimmedMessage,
 					intensity,
 					mode,
-					outputLanguage
+					outputLanguage,
+					name
 				);
 
 				setRoast(response.roast);
@@ -200,7 +247,7 @@ export default function Home() {
 		sessionRef.current = controller;
 
 		try {
-			await controller.start(trimmedMessage, intensity, mode, outputLanguage);
+			await controller.start(trimmedMessage, intensity, mode, outputLanguage, name);
 		} catch {
 			await fallBackToText();
 		}
@@ -269,7 +316,7 @@ export default function Home() {
 							boxShadow: '0 0 15px #ff492e'
 						}}
 					/>
-					CHOOSE YOUR DAMAGE
+					YOUR WORDS, YOUR VIBE
 				</Typography>
 
 				<Typography
@@ -285,7 +332,7 @@ export default function Home() {
 						textTransform: 'uppercase'
 					}}
 				>
-					Got an{' '}
+					{headings[mode][0]}{' '}
 					<Box
 						component='em'
 						sx={{
@@ -294,7 +341,7 @@ export default function Home() {
 							textShadow: '3px 4px 0 #7a190e, 0 0 40px rgba(255,73,46,.25)'
 						}}
 					>
-						excuse?
+						{headings[mode][1]}
 					</Box>
 				</Typography>
 
@@ -310,7 +357,9 @@ export default function Home() {
 						lineHeight: 1.45
 					}}
 				>
-					Pick a personality. Say whatever is on your mind.
+					{mode === 'motivate'
+						? 'Tell us what’s on your mind for a personal pep talk.'
+						: 'Pick a personality. Say whatever is on your mind.'}
 				</Typography>
 
 				<Container
@@ -380,18 +429,14 @@ export default function Home() {
 									my: 1
 								}}
 							>
-								{[
-									{ value: 'auto', label: 'Auto' },
-									{ value: 'english', label: 'English' },
-									{ value: 'hinglish', label: 'Hinglish' },
-									{ value: 'hindi', label: 'Hindi' },
-								].map((language) => (
+								{OUTPUT_LANGUAGES.map((language) => (
 									<Box
 										key={language.value}
+										aria-pressed={outputLanguage === language.value}
 										component='button'
 										type='button'
 										onClick={() =>
-											setOutputLanguage(language.value as typeof outputLanguage)
+											setOutputLanguage(language.value)
 										}
 										sx={{
 											border: '1px solid',
@@ -422,6 +467,8 @@ export default function Home() {
 						{/* </AccordionDetails>
 					</Accordion> */}
 					<RoastInput
+						name={name}
+						onNameChange={setName}
 						message={message}
 						mode={mode}
 						onModeChange={setMode}

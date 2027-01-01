@@ -9,6 +9,8 @@ import { saveRoastRecord } from '@/lib/db';
 
 import {
 	getTextContext,
+	recipientInstruction,
+	isOutputLanguage,
 	type OutputLanguage,
 	type ResponseMode
 } from '@/lib/context';
@@ -22,9 +24,11 @@ const GEMINI_TIMEOUT_MS = 15_000;
 
 interface RoastBody {
 	message?: unknown;
+	name?: unknown;
 	intensity?: unknown;
 	mode?: unknown;
 	outputLanguage?: unknown;
+	language?: unknown;
 }
 
 interface GeminiResponse {
@@ -51,13 +55,6 @@ const RESPONSE_MODES: ResponseMode[] = [
 	'chaotic'
 ];
 
-const OUTPUT_LANGUAGES: OutputLanguage[] = [
-	'auto',
-	'english',
-	'hindi',
-	'hinglish'
-];
-
 function isResponseMode(
 	value: unknown
 ): value is ResponseMode {
@@ -65,17 +62,6 @@ function isResponseMode(
 		typeof value === 'string' &&
 		RESPONSE_MODES.includes(
 			value as ResponseMode
-		)
-	);
-}
-
-function isOutputLanguage(
-	value: unknown
-): value is OutputLanguage {
-	return (
-		typeof value === 'string' &&
-		OUTPUT_LANGUAGES.includes(
-			value as OutputLanguage
 		)
 	);
 }
@@ -117,7 +103,8 @@ function prompt(
 	message: string,
 	intensity: number,
 	mode: ResponseMode,
-	language: OutputLanguage = 'auto'
+	language: OutputLanguage = 'auto',
+	name?: unknown
 ): string {
 	return `${getTextContext(
 		mode,
@@ -130,6 +117,7 @@ User's message:
 
 "${message}"
 
+${recipientInstruction(name)}
 Respond according to the selected mode.
 
 Return only the response.`;
@@ -182,12 +170,8 @@ export async function POST(
 			? body.mode
 			: 'roast';
 
-	const language: OutputLanguage =
-		isOutputLanguage(
-			body.outputLanguage
-		)
-			? body.outputLanguage
-			: 'auto';
+	const requestedLanguage = body.outputLanguage ?? body.language;
+	const language = isOutputLanguage(requestedLanguage) ? requestedLanguage : 'auto';
 
 	if (!message) {
 		return NextResponse.json(
@@ -269,7 +253,8 @@ export async function POST(
 											message,
 											intensity,
 											mode,
-											language
+											language,
+											body.name
 										)
 									}
 								]

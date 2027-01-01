@@ -2,6 +2,7 @@ import type { OutputLanguage, ResponseMode } from '@/lib/context';
 
 export interface RoastRequest {
 	message: string;
+	name?: string;
 	intensity: number;
 	mode: ResponseMode;
   language: OutputLanguage;

@@ -15,6 +15,7 @@ import { saveRoastRecord } from '@/lib/db';
 
 import {
 	getAudioContext,
+	isOutputLanguage,
 	type OutputLanguage,
 	type ResponseMode
 } from '@/lib/context';
@@ -36,13 +37,6 @@ const RESPONSE_MODES: ResponseMode[] = [
 	'chaotic'
 ];
 
-const OUTPUT_LANGUAGES: OutputLanguage[] = [
-	'auto',
-	'english',
-	'hindi',
-	'hinglish'
-];
-
 function isResponseMode(
 	value: unknown
 ): value is ResponseMode {
@@ -50,17 +44,6 @@ function isResponseMode(
 		typeof value === 'string' &&
 		RESPONSE_MODES.includes(
 			value as ResponseMode
-		)
-	);
-}
-
-function isOutputLanguage(
-	value: unknown
-): value is OutputLanguage {
-	return (
-		typeof value === 'string' &&
-		OUTPUT_LANGUAGES.includes(
-			value as OutputLanguage
 		)
 	);
 }

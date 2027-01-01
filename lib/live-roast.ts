@@ -1,5 +1,6 @@
 'use client';
 
+import { recipientInstruction } from '@/lib/context';
 import {
 	GoogleGenAI,
 	Modality,
@@ -85,7 +86,8 @@ export class LiveRoastController {
 		message: string,
 		intensity: number,
 		mode: ResponseMode,
-		language: OutputLanguage
+		language: OutputLanguage,
+		name?: string
 	): Promise<void> {
 		try {
 			await this.audioContext.resume();
@@ -169,6 +171,7 @@ Mode: ${mode}.
 Intensity: ${intensity}/5.
 User's message: "${message}".
 output language: ${language}.
+${recipientInstruction(name)}
 Respond now according to the selected mode.
 `
 		});

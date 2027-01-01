@@ -14,6 +14,8 @@ import {
 } from '@/lib/context';
 
 export default function RoastInput({
+	name,
+	onNameChange,
 	message,
 	mode,
 	onModeChange,
@@ -21,6 +23,8 @@ export default function RoastInput({
 	onSubmit,
 	disabled
 }: {
+	name: string;
+	onNameChange: (name: string) => void;
 	message: string;
 	mode: ResponseMode;
 	onModeChange: (mode: ResponseMode) => void;
@@ -118,6 +122,26 @@ export default function RoastInput({
 						</Button>
 					);
 				})}
+			</Box>
+
+			<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+				<Typography
+					component='label'
+					htmlFor='recipient-name'
+					sx={{ color: color.main, fontSize: { xs: 13, sm: 16 }, fontWeight: 700, whiteSpace: 'nowrap' }}
+				>
+					Recipient name
+				</Typography>
+				<TextField
+					id='recipient-name'
+					placeholder='Optional'
+					size='small'
+					sx={{ flex: 1, minWidth: 0, '& input': { px: 1, fontSize: 16 } }}
+					value={name}
+					disabled={disabled}
+					onChange={(event) => onNameChange(event.target.value)}
+					slotProps={{ htmlInput: { maxLength: 80 } }}
+				/>
 			</Box>
 
 			<Typography

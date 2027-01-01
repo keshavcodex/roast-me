@@ -29,7 +29,8 @@ export async function roastExcuse(
 	message: string,
 	intensity: number,
 	mode: ResponseMode,
-	language: OutputLanguage
+	language: OutputLanguage,
+	name?: string
 ): Promise<RoastResponse> {
 	const baseUrl =
 		process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
@@ -45,7 +46,8 @@ export async function roastExcuse(
 		message,
 		intensity,
 		mode,
-    language
+		language,
+		name
 	};
 
 	try {
