@@ -15,6 +15,8 @@ import Container from '@mui/material/Container';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import Typography from '@mui/material/Typography';
 
+import { saveLink } from './save-link';
+import { buildShareUrl } from '@/lib/share';
 import Footer from '@/components/Footer';
 import Header from '@/components/Header';
 import LoadingState from '@/components/LoadingState';
@@ -69,7 +71,7 @@ export default function Page() {
 function HomeFromQuery() {
 	const params = useSearchParams();
 	const message = params.get('message')?.slice(0, 600) ?? '';
-	const name = params.get('name')?.trim();
+	const name = params.get('name')?.trim().slice(0, 80);
 	const requestedLanguage = params.get('language')?.trim().toLowerCase();
 	const language = isOutputLanguage(requestedLanguage) ? requestedLanguage : 'auto';
 	const level = Number(params.get('intensity'));
@@ -213,6 +215,7 @@ function Home({
 					},
 					body: JSON.stringify({
 						kind: 'persist',
+						name,
 						message: trimmedMessage,
 						response: transcript,
 						intensity,
@@ -274,20 +277,28 @@ function Home({
 
 	const [showLink, setShowLink] = useState(false);
 	const [copyStatus, setCopyStatus] = useState('');
-	const query = new URLSearchParams({
-		vibe: mode,
-		language: outputLanguage,
-		intensity: String(intensity)
-	});
-	if (name.trim()) query.set('name', name.trim());
-	if (message) query.set('message', message);
-	const shareUrl = `https://roastbro.netlify.app/?${query}`;
+	const settings = { name, message, mode, language: outputLanguage, intensity };
+	const shareUrl = buildShareUrl(settings);
+	const [saveError, setSaveError] = useState('');
+
+	async function recordLink() {
+		try {
+			if (await saveLink(settings)) {
+				setSaveError('');
+				return;
+			}
+		} catch {
+			// A network error should never prevent copying the URL.
+		}
+		setSaveError(shareUrl);
+	}
 
 	useEffect(() => {
 		setCopyStatus('');
 	}, [shareUrl]);
 
 	async function copyLink() {
+		void recordLink();
 		try {
 			await navigator.clipboard.writeText(shareUrl);
 			setCopyStatus('Link copied');
@@ -527,6 +538,7 @@ function Home({
 						startIcon={<LinkIcon />}
 						aria-expanded={showLink}
 						onClick={() => {
+							if (!showLink) void recordLink();
 							setShowLink(!showLink);
 							setCopyStatus('');
 						}}
@@ -534,6 +546,11 @@ function Home({
 					>
 						{showLink ? 'Hide link' : 'Share link'}
 					</Button>
+					{!showLink && (
+						<Typography component="p" variant="caption" align="center" color="text.secondary">
+							Sharing saves the link, including the name and message, for admins.
+						</Typography>
+					)}
 					{showLink && (
 						<Box sx={{ mt: 1 }}>
 							<Box sx={{ display: 'flex', gap: 1 }}>
@@ -548,7 +565,8 @@ function Home({
 								<Button variant="outlined" onClick={copyLink}>Copy</Button>
 							</Box>
 							<Typography role="status" variant="caption" color="text.secondary">
-								{copyStatus || 'Anyone with the link can see the name, message and settings.'}
+								{saveError === shareUrl && 'Could not save link. '}
+								{copyStatus || 'Links are saved for admins. Anyone with the link can read its contents.'}
 							</Typography>
 						</Box>
 					)}

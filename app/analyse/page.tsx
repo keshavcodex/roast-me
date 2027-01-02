@@ -4,7 +4,8 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
-import { getRoastAnalytics } from '@/lib/db';
+import { UserNames, UserName } from './UserNames';
+import { countLinks, getRoastAnalytics, getUserLabels } from '@/lib/db';
 
 import {
     ADMIN_SESSION_COOKIE,
@@ -12,16 +13,8 @@ import {
     isAdminSession
 } from '@/lib/admin-auth';
 
-import {
-    Box,
-    Button,
-    Divider,
-    Typography
-} from '@mui/material';
-
-import PasswordField from '@/components/PasswordField';
-import AppShell from '@/components/AppShell';
 import AdminDocuments from '@/components/AdminDocuments';
+import styles from './dashboard.module.css';
 
 async function authenticateAdmin(formData: FormData) {
     'use server';
@@ -75,395 +68,83 @@ async function logoutAdmin() {
     redirect('/analyse');
 }
 
-async function page({
-    searchParams
-}: {
+const brand = <a href="/" className={styles.brand}><b>R</b> RoastBro</a>;
+
+export default async function Analyse({ searchParams }: {
     searchParams: Promise<{ error?: string }>;
 }) {
-    const cookieStore = await cookies();
-
-    const sessionValue = getAdminSessionValue();
-
-    const isAdmin = isAdminSession(
-        cookieStore.get(
-            ADMIN_SESSION_COOKIE
-        )?.value
-    );
-
-    if (!isAdmin) {
-        const { error } = await searchParams;
-
-        return (
-            <AppShell mode="jealous"> 
-                <Box
-                    sx={{
-                        width: '100%',
-                        maxWidth: 500,
-                        mx: 'auto',
-                        py: { xs: 8, md: 14 },
-                        minHeight: '70vh',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                    }}
-                >
-                    <Typography
-                        variant="h4"
-                        sx={{
-                            mb: 1,
-                            textAlign: 'center'
-                        }}
-                    >
-                        Admin access
-                    </Typography>
-
-                    <Typography
-                        color="text.secondary"
-                        sx={{
-                            mb: 4,
-                            textAlign: 'center'
-                        }}
-                    >
-                        Enter the admin password to view analytics.
-                    </Typography>
-
-                    <Box
-                        component="form"
-                        action={authenticateAdmin}
-                        sx={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 2,
-                            width: 'min(360px, 100%)',
-                            px: 2
-                        }}
-                    >
-                        <PasswordField />
-
-                        <Button
-                            type="submit"
-                            variant="contained"
-                            size="large"
-                        >
-                            Enter analytics
-                        </Button>
-
-                        {error && (
-                            <Typography
-                                color="error"
-                                sx={{
-                                    textAlign: 'center'
-                                }}
-                            >
-                                Incorrect password.
-                            </Typography>
-                        )}
-                    </Box>
-                </Box>
-            </AppShell>
-        );
+    const session = (await cookies()).get(ADMIN_SESSION_COOKIE);
+    if (!isAdminSession(session?.value)) {
+        const invalid = (await searchParams).error === 'invalid';
+        return <main className={styles.login}>
+            <form action={authenticateAdmin}>
+                {brand}
+                <h1>Admin sign in</h1>
+                <p>View response activity and saved links.</p>
+                <label htmlFor="password">Password</label>
+                <input id="password" type="password" name="password" autoComplete="current-password" required />
+                {invalid && <p role="alert">Incorrect password. Try again.</p>}
+                <button>Sign in →</button>
+            </form>
+        </main>;
     }
 
-    const analytics = await getRoastAnalytics();
-
-    return (
-        <AppShell mode="senti">
-            <Box
-                sx={{
-                    width: '100%',
-                    maxWidth: 1100,
-                    mx: 'auto',
-                    pb: 8,
-					pt: 2
-                }}
-            >
-                {/* Header */}
-                <Box
-                    sx={{
-                        display: 'flex',
-                        alignItems: {
-                            xs: 'flex-start',
-                            sm: 'center'
-                        },
-                        justifyContent: 'space-between',
-                        flexDirection: {
-                            xs: 'column',
-                            sm: 'row'
-                        },
-                        gap: 2,
-                        mb: 2
-                    }}
-                >
-                    <Box>
-                        <Typography variant="h4">
-                            Response analytics
-                        </Typography>
-
-                        <Typography
-                            color="text.secondary"
-                            sx={{ mt: 0.5 }}
-                        >
-                            Performance across all response modes.
-                        </Typography>
-                    </Box>
-
-                    <Box
-                        component="form"
-                        action={logoutAdmin}
-                    >
-                        <Button
-                            type="submit"
-                            variant="outlined"
-                            color="error"
-                        >
-                            Logout
-                        </Button>
-                    </Box>
-                </Box>
-
-                <Divider sx={{ mb: 3 }} />
-
-                {/* Summary */}
-                <Box
-                    sx={{
-                        display: 'grid',
-                        gridTemplateColumns: {
-                            xs: '1fr',
-                            sm: 'repeat(2, 1fr)',
-                            md: 'repeat(4, 1fr)'
-                        },
-                        gap: 2
-                    }}
-                >
-                    <Box
-                        sx={{
-                            p: 2.5,
-                            border: '1px solid',
-                            borderColor: 'divider',
-                            borderRadius: 2
-                        }}
-                    >
-                        <Typography
-                            variant="caption"
-                            color="text.secondary"
-                        >
-                            TOTAL RESPONSES
-                        </Typography>
-
-                        <Typography
-                            variant="h4"
-                            sx={{ mt: 0.5 }}
-                        >
-                            {analytics.totalRoasts}
-                        </Typography>
-                    </Box>
-
-                    <Box
-                        sx={{
-                            p: 2.5,
-                            border: '1px solid',
-                            borderColor: 'divider',
-                            borderRadius: 2
-                        }}
-                    >
-                        <Typography
-                            variant="caption"
-                            color="text.secondary"
-                        >
-                            UNIQUE USERS
-                        </Typography>
-
-                        <Typography
-                            variant="h4"
-                            sx={{ mt: 0.5 }}
-                        >
-                            {analytics.uniqueUsers}
-                        </Typography>
-                    </Box>
-
-                    <Box
-                        sx={{
-                            p: 2.5,
-                            border: '1px solid',
-                            borderColor: 'divider',
-                            borderRadius: 2
-                        }}
-                    >
-                        <Typography
-                            variant="caption"
-                            color="text.secondary"
-                        >
-                            TODAY
-                        </Typography>
-
-                        <Typography
-                            variant="h4"
-                            sx={{ mt: 0.5 }}
-                        >
-                            {analytics.roastsGeneratedToday}
-                        </Typography>
-                    </Box>
-
-                    <Box
-                        sx={{
-                            p: 2.5,
-                            border: '1px solid',
-                            borderColor: 'divider',
-                            borderRadius: 2
-                        }}
-                    >
-                        <Typography
-                            variant="caption"
-                            color="text.secondary"
-                        >
-                            LAST 7 DAYS
-                        </Typography>
-
-                        <Typography
-                            variant="h4"
-                            sx={{ mt: 0.5 }}
-                        >
-                            {analytics.roastsGeneratedLast7Days}
-                        </Typography>
-                    </Box>
-                </Box>
-
-                {/* Roasts per user */}
-                <Box sx={{ mt: 5 }}>
-                    <Typography variant="h5">
-                        Responses per user
-                    </Typography>
-
-                    <Typography
-                        color="text.secondary"
-                        sx={{ mb: 2 }}
-                    >
-                        Number of responses generated by each anonymous user.
-                    </Typography>
-
-                    {analytics.roastsPerUser.length === 0 ? (
-                        <Typography color="text.secondary">
-                            No users yet.
-                        </Typography>
-                    ) : (
-                        <Box
-                            sx={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 1
-                            }}
-                        >
-                            {analytics.roastsPerUser.map(
-                                ({ userId, count }) => (
-                                    <Box
-                                        key={userId}
-                                        sx={{
-                                            display: 'flex',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'center',
-                                            gap: 2,
-                                            px: 2,
-                                            py: 1.5,
-                                            border: '1px solid',
-                                            borderColor: 'divider',
-                                            borderRadius: 1.5
-                                        }}
-                                    >
-                                        <Typography
-                                            variant="body2"
-                                            sx={{
-                                                fontFamily:
-                                                    'monospace',
-                                                overflow: 'hidden',
-                                                textOverflow:
-                                                    'ellipsis'
-                                            }}
-                                        >
-                                            {userId}
-                                        </Typography>
-
-                                        <Typography
-                                            color="primary.main"
-                                            sx={{ fontWeight: 800 }}
-                                        >
-                                            {count}
-                                        </Typography>
-                                    </Box>
-                                )
-                            )}
-                        </Box>
-                    )}
-                </Box>
-
-                {/* Daily unique users */}
-                <Box sx={{ mt: 5 }}>
-                    <Typography variant="h5">
-                        Daily unique users
-                    </Typography>
-
-                    <Typography
-                        color="text.secondary"
-                        sx={{ mb: 2 }}
-                    >
-                        Unique anonymous users who generated at least one response.
-                    </Typography>
-
-                    {analytics.dailyUniqueUsers.length === 0 ? (
-                        <Typography color="text.secondary">
-                            No data yet.
-                        </Typography>
-                    ) : (
-                        <Box
-                            sx={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 1
-                            }}
-                        >
-                            {analytics.dailyUniqueUsers.map(
-                                ({ date, count }) => (
-                                    <Box
-                                        key={date}
-                                        sx={{
-                                            display: 'flex',
-                                            justifyContent:
-                                                'space-between',
-                                            alignItems:
-                                                'center',
-                                            px: 2,
-                                            py: 1.5,
-                                            border: '1px solid',
-                                            borderColor:
-                                                'divider',
-                                            borderRadius: 1.5
-                                        }}
-                                    >
-                                        <Typography>
-                                            {new Date(
-                                                `${date}T00:00:00`
-                                            ).toLocaleDateString(
-                                                'en-GB'
-                                            )}
-                                        </Typography>
-
-                                        <Typography
-                                            color="primary.main"
-                                            sx={{ fontWeight: 800 }}
-                                        >
-                                            {count}
-                                        </Typography>
-                                    </Box>
-                                )
-                            )}
-                        </Box>
-                    )}
-                </Box>
-
-                <AdminDocuments />
-            </Box>
-        </AppShell>
-    );
+    const data = await Promise.all([getRoastAnalytics(), countLinks(), getUserLabels()]).catch(() => null);
+    return <main className={styles.shell}>
+        <header><div>{brand}<span>Admin</span>
+            <form action={logoutAdmin}><button>Sign out</button></form>
+        </div></header>
+        <div className={styles.wrap}>
+            <div className={styles.title}><h1>Activity overview</h1><a href="/analyse">↻ Refresh</a></div>
+            <UserNames labels={data?.[2] ?? []}>
+            {data ? <Overview stats={data[0]} links={data[1]} /> :
+                <p role="alert">Couldn’t load totals. Check the database connection and refresh.</p>}
+            <AdminDocuments />
+            </UserNames>
+        </div>
+    </main>;
 }
 
-export default page;
+function Overview({ stats, links }: {
+    stats: Awaited<ReturnType<typeof getRoastAnalytics>>;
+    links: number;
+}) {
+    const days = Array.from({ length: 7 }, (_, i) => {
+        const date = new Date();
+        date.setUTCDate(date.getUTCDate() - 6 + i);
+        const key = date.toISOString().slice(0, 10);
+        const count = stats.dailyUniqueUsers.find(day => day.date === key)?.count ?? 0;
+        return { key, count, label: date.toLocaleDateString('en', { weekday: 'short', timeZone: 'UTC' }) };
+    });
+    const peak = Math.max(1, ...days.map(day => day.count));
+    const metrics = [
+        ['Total responses', stats.totalRoasts],
+        ['Unique users', stats.uniqueUsers],
+        ['Today', stats.roastsGeneratedToday],
+        ['Last 7 days', stats.roastsGeneratedLast7Days],
+        ['Created links', links]
+    ] as const;
+    return <>
+        <div className={styles.metrics}>
+            {metrics.map(([label, value]) => <div key={label}>{label}<strong>{value.toLocaleString('en')}</strong></div>)}
+        </div>
+        <div className={styles.panels}>
+            <section><h2>Daily unique users</h2>
+                <div className={styles.chart}>{days.map(day =>
+                    <div key={day.key} title={day.key}>
+                        <b>{day.count}</b>
+                        <i style={{ height: 3 + 72 * day.count / peak }} />
+                        {day.label}
+                    </div>)}
+                </div>
+            </section>
+            <section><h2>Responses per user</h2>
+                <div className={styles.users}>
+                    {!stats.roastsPerUser.length && <p>No responses yet.</p>}
+                    {stats.roastsPerUser.map(({ userId, count }) =>
+                        <div key={userId}><UserName id={userId} /><b>{count}</b></div>)}
+                </div>
+            </section>
+        </div>
+    </>;
+}

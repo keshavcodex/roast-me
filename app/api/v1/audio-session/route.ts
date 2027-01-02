@@ -77,6 +77,7 @@ function isPersistRequest(
 	value: unknown
 ): value is {
 	kind: 'persist';
+	name?: unknown;
 	message: string;
 	response: string;
 	intensity: number;
@@ -161,6 +162,7 @@ export async function POST(
 
 		try {
 			await saveRoastRecord({
+				recipientName: body.name,
 				userId,
 				request: body.message,
 				response:

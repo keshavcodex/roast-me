@@ -328,6 +328,7 @@ export async function POST(
 
 		try {
 			await saveRoastRecord({
+				recipientName: body.name,
 				userId,
 				request: message,
 				response: roast,

@@ -1,8 +1,10 @@
-import { MongoClient, type Db } from 'mongodb';
+import { buildShareUrl, type LinkSettings } from './share';
+import { MongoClient, type Db, type Filter } from 'mongodb';
 
 import type { ResponseMode } from '@/lib/context';
 
 export interface RoastRecordInput {
+	recipientName?: unknown;
 	userId: string;
 	request: string;
 	response: string;
@@ -10,6 +12,7 @@ export interface RoastRecordInput {
 }
 
 export interface RoastDocument {
+	recipientName?: string;
 	userId: string;
 	request: string;
 	response: string;
@@ -92,6 +95,8 @@ export async function saveRoastRecord(
 	await database
 		.collection(ROASTS_COLLECTION)
 		.insertOne({
+			recipientName: typeof input.recipientName === 'string'
+				? input.recipientName.trim().slice(0, 80) : '',
 			userId: input.userId,
 			request: input.request,
 			response: input.response,
@@ -124,20 +129,26 @@ export async function getTotalRoasts(): Promise<number> {
 
 export async function getRoastDocuments(
 	skip = 0,
-	limit = 25
+	limit = 25,
+	search = ''
 ): Promise<RoastDocument[]> {
 	const database = await getDb();
 
+	const filter: Filter<RoastDocument> = searchFilter(search, ['recipientName', 'request', 'response', 'userId', 'mode']);
+	if (search) {
+		const ids = await database.collection<UserLabel>('user_labels')
+			.distinct('_id', searchFilter(search, ['name']));
+		if (ids.length) filter.$or?.push({ userId: { $in: ids } });
+	}
 	return database
-		.collection<RoastDocument>(
-			ROASTS_COLLECTION
-		)
+		.collection<RoastDocument>(ROASTS_COLLECTION)
 		.find(
-			{},
+			filter,
 			{
 				projection: {
 					_id: 0,
 					userId: 1,
+					recipientName: 1,
 					request: 1,
 					response: 1,
 					mode: 1,
@@ -320,4 +331,72 @@ export async function closeMongoConnection(): Promise<void> {
 		global._mongoClient = undefined;
 		global._mongoDb = undefined;
 	}
+}
+function searchFilter(search: string, fields: string[]) {
+	if (!search) return {};
+	const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+	return { $or: fields.map(field => ({ [field]: pattern })) };
+}
+
+interface SavedLink {
+	_id: string;
+	recipientName: string;
+	request: string;
+	mode: ResponseMode;
+	language: string;
+	intensity: number;
+	createdAt: Date;
+}
+
+async function links() {
+	return (await getDb()).collection<SavedLink>('share_links');
+}
+
+export async function storeLink(settings: LinkSettings) {
+	const collection = await links();
+	await collection.updateOne(
+		{ _id: buildShareUrl(settings) },
+		{ $setOnInsert: {
+			recipientName: settings.name.trim(),
+			request: settings.message,
+			mode: settings.mode,
+			language: settings.language,
+			intensity: settings.intensity,
+			createdAt: new Date()
+		} },
+		{ upsert: true }
+	);
+}
+
+export async function countLinks() {
+	return (await links()).countDocuments();
+}
+
+export async function getLinks(skip: number, limit: number, search: string) {
+	const rows = await (await links())
+		.find(searchFilter(search, ['recipientName', 'request', 'mode', 'language']))
+		.sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).toArray();
+	return rows.map(({ _id, ...row }) => ({ ...row, url: _id }));
+}
+
+interface UserLabel {
+	_id: string;
+	name: string;
+}
+
+export async function getUserLabels() {
+	const db = await getDb();
+	return db.collection<UserLabel>('user_labels').find({}, {
+		projection: { _id: 1, name: 1 }
+	}).toArray();
+}
+
+export async function setUserLabel(userId: string, name: string) {
+	const db = await getDb();
+	const labels = db.collection<UserLabel>('user_labels');
+	if (!name) {
+		await labels.deleteOne({ _id: userId });
+		return;
+	}
+	await labels.updateOne({ _id: userId }, { $set: { name } }, { upsert: true });
 }

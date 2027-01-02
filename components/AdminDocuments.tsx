@@ -1,429 +1,119 @@
 'use client';
 
-import {
-    useEffect,
-    useRef,
-    useState
-} from 'react';
+import { useEffect, useState } from 'react';
+import { MODE_LABELS, type ResponseMode } from '@/lib/context';
+import { UserName } from '@/app/analyse/UserNames';
+import styles from '@/app/analyse/dashboard.module.css';
 
-import {
-    Box,
-    Button,
-    CircularProgress,
-    Paper,
-    Stack,
-    Typography
-} from '@mui/material';
-
-import {
-    MODE_COLORS,
-    MODE_LABELS,
-    type ResponseMode
-} from '@/lib/context';
-
-interface RoastDocument {
-    userId: string;
+interface Entry {
+    recipientName?: string;
     request: string;
-    response: string;
+    response?: string;
+    userId?: string;
+    mode: ResponseMode;
     createdAt: string;
-    mode?: ResponseMode;
+    url?: string;
+    language?: string;
+    intensity?: number;
 }
 
-interface DocumentsResponse {
-    documents?: RoastDocument[];
-    hasMore?: boolean;
-    error?: string;
+const size = 15;
+
+export default function AdminDocuments() {
+    const [links, setLinks] = useState(false);
+    return <section className={styles.library}>
+        <nav aria-label="Activity records">
+            <button aria-pressed={!links} onClick={() => setLinks(false)}>Responses</button>
+            <button aria-pressed={links} onClick={() => setLinks(true)}>Created links</button>
+        </nav>
+        <Records key={String(links)} links={links} />
+    </section>;
 }
 
-const PAGE_SIZE = 10;
-
-function AdminDocuments() {
-    const [documents, setDocuments] =
-        useState<RoastDocument[]>([]);
-
-    const [isOpen, setIsOpen] =
-        useState(false);
-
-    const [isLoading, setIsLoading] =
-        useState(false);
-
-    const [hasMore, setHasMore] =
-        useState(false);
-
-    const [error, setError] =
-        useState<string | null>(null);
-
-    const loadMoreRef =
-        useRef<HTMLDivElement>(null);
-
-    async function loadDocuments(
-        reset = false
-    ) {
-        if (
-            isLoading ||
-            (!reset && !hasMore)
-        ) {
-            return;
-        }
-
-        setIsLoading(true);
-        setError(null);
-
-        try {
-            const skip = reset
-                ? 0
-                : documents.length;
-
-            const response = await fetch(
-                `/api/v1/admin/documents?skip=${skip}&limit=${PAGE_SIZE}`
-            );
-
-            const payload =
-                (await response.json()) as DocumentsResponse;
-
-            if (
-                !response.ok ||
-                !payload.documents
-            ) {
-                throw new Error(
-                    payload.error ??
-                        'Documents could not be loaded.'
-                );
-            }
-
-            setDocuments((current) =>
-                reset
-                    ? payload.documents ?? []
-                    : [
-                          ...current,
-                          ...(payload.documents ?? [])
-                      ]
-            );
-
-            setHasMore(
-                payload.hasMore ?? false
-            );
-
-            setIsOpen(true);
-        } catch (loadError) {
-            setError(
-                loadError instanceof Error
-                    ? loadError.message
-                    : 'Documents could not be loaded.'
-            );
-        } finally {
-            setIsLoading(false);
-        }
-    }
+function Records({ links }: { links: boolean }) {
+    const [search, setSearch] = useState('');
+    const [page, setPage] = useState(0);
+    const [retry, setRetry] = useState(0);
+    const [result, setResult] = useState<{ documents: Entry[]; hasMore: boolean }>();
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-        if (
-            !isOpen ||
-            !loadMoreRef.current
-        ) {
-            return;
-        }
-
-        const observer =
-            new IntersectionObserver(
-                ([entry]) => {
-                    if (
-                        entry.isIntersecting
-                    ) {
-                        void loadDocuments();
-                    }
-                },
-                {
-                    rootMargin: '240px'
+        const controller = new AbortController();
+        const params = new URLSearchParams({
+            section: links ? 'links' : 'responses',
+            q: search, skip: String(page * size), limit: String(size)
+        });
+        const timer = setTimeout(async () => {
+            try {
+                const res = await fetch('/api/v1/admin/documents?' + params, {
+                    signal: controller.signal, cache: 'no-store'
+                });
+                if (res.status === 401) {
+                    window.location.reload();
+                    return;
                 }
-            );
+                if (!res.ok) throw new Error();
+                const data = await res.json();
+                if (!controller.signal.aborted) setResult(data);
+            } catch {
+                if (!controller.signal.aborted) setFailed(true);
+            }
+        }, search ? 250 : 0);
+        return () => { clearTimeout(timer); controller.abort(); };
+    }, [links, page, retry, search]);
 
-        observer.observe(
-            loadMoreRef.current
-        );
+    function changePage(next: number) {
+        setResult(undefined);
+        setFailed(false);
+        setPage(next);
+    }
 
-        return () =>
-            observer.disconnect();
-    }, [
-        documents.length,
-        hasMore,
-        isLoading,
-        isOpen
-    ]);
-
-    return (
-        <Box
-            sx={{
-                width: '100%',
-                mt: 6,
-                pb: 8
-            }}
-        >
-            <Box
-                sx={{
-                    display: 'flex',
-                    justifyContent:
-                        'space-between',
-                    alignItems: {
-                        xs: 'flex-start',
-                        sm: 'flex-end'
-                    },
-                    flexDirection: {
-                        xs: 'column',
-                        sm: 'row'
-                    },
-                    gap: 2,
-                    mb: 2
-                }}
-            >
-                <Box>
-                    <Typography variant="h4">
-                        Response archive
-                    </Typography>
-
-                    <Typography
-                        color="text.secondary"
-                    >
-                        Newest responses first.
-                    </Typography>
-                </Box>
-
-                {isOpen && (
-                    <Typography
-                        color="text.secondary"
-                    >
-                        {documents.length} loaded
-                    </Typography>
-                )}
-            </Box>
-
-            {!isOpen && (
-                <Button
-                    onClick={() =>
-                        void loadDocuments(true)
-                    }
-                    variant="contained"
-                    disabled={isLoading}
-                >
-                    {isLoading
-                        ? 'Loading archive...'
-                        : 'Load documents'}
-                </Button>
-            )}
-
-            {error && (
-                <Typography
-                    color="error"
-                    sx={{ mt: 2 }}
-                >
-                    {error}
-                </Typography>
-            )}
-
-            {isOpen &&
-                documents.length === 0 &&
-                !isLoading && (
-                    <Paper
-                        sx={{
-                            p: 3,
-                            mt: 2
-                        }}
-                    >
-                        <Typography color="text.secondary">
-                            No responses have been recorded yet.
-                        </Typography>
-                    </Paper>
-                )}
-
-            <Stack
-                spacing={2}
-                sx={{ mt: 2 }}
-            >
-                {documents.map(
-                    (document, index) => {
-                        const mode =
-                            document.mode ??
-                            'roast';
-
-                        const color =
-                            MODE_COLORS[
-                                mode
-                            ];
-
-                        return (
-                            <Paper
-                                key={`${document.createdAt}-${index}`}
-                                sx={{
-                                    p: {
-                                        xs: 2,
-                                        sm: 2.5
-                                    },
-                                    borderLeft:
-                                        '3px solid',
-                                    borderColor:
-                                        color.main,
-                                    transition:
-                                        'border-color .2s ease'
-                                }}
-                            >
-                                <Stack
-                                    spacing={1.5}
-                                >
-                                    {/* Metadata */}
-                                    <Box
-                                        sx={{
-                                            display:
-                                                'flex',
-                                            justifyContent:
-                                                'space-between',
-                                            alignItems:
-                                                'center',
-                                            gap: 2,
-                                            flexWrap:
-                                                'wrap'
-                                        }}
-                                    >
-                                        <Typography
-                                            variant="caption"
-                                            sx={{
-                                                color:
-                                                    color.main,
-                                                fontWeight: 900,
-                                                letterSpacing:
-                                                    '.08em'
-                                            }}
-                                        >
-                                            {MODE_LABELS[
-                                                mode
-                                            ] ??
-                                                mode.toUpperCase()}
-                                        </Typography>
-
-                                        <Typography
-                                            variant="caption"
-                                            color="text.secondary"
-                                        >
-                                            {new Date(
-                                                document.createdAt
-                                            ).toLocaleString(
-                                                'en-GB'
-                                            )}
-                                        </Typography>
-                                    </Box>
-
-                                    {/* User */}
-                                    <Typography
-                                        variant="caption"
-                                        sx={{
-                                            color:
-                                                'text.secondary',
-                                            fontFamily:
-                                                'monospace',
-                                            overflow:
-                                                'hidden',
-                                            textOverflow:
-                                                'ellipsis'
-                                        }}
-                                    >
-                                        {document.userId}
-                                    </Typography>
-
-                                    {/* Request */}
-                                    <Box>
-                                        <Typography
-                                            variant="caption"
-                                            sx={{
-                                                display:
-                                                    'block',
-                                                color:
-                                                    'text.secondary',
-                                                fontWeight:
-                                                    900,
-                                                mb: 0.5,
-                                                letterSpacing:
-                                                    '.08em'
-                                            }}
-                                        >
-                                            USER MESSAGE
-                                        </Typography>
-
-                                        <Typography>
-                                            {
-                                                document.request
-                                            }
-                                        </Typography>
-                                    </Box>
-
-                                    {/* Response */}
-                                    <Box>
-                                        <Typography
-                                            variant="caption"
-                                            sx={{
-                                                display:
-                                                    'block',
-                                                color:
-                                                    color.main,
-                                                fontWeight:
-                                                    900,
-                                                mb: 0.5,
-                                                letterSpacing:
-                                                    '.08em'
-                                            }}
-                                        >
-                                            RESPONSE
-                                        </Typography>
-
-                                        <Typography
-                                            sx={{
-                                                color:
-                                                    'text.primary'
-                                            }}
-                                        >
-                                            {
-                                                document.response
-                                            }
-                                        </Typography>
-                                    </Box>
-                                </Stack>
-                            </Paper>
-                        );
-                    }
-                )}
-            </Stack>
-
-            {isOpen && (
-                <Box
-                    ref={loadMoreRef}
-                    sx={{
-                        display: 'flex',
-                        justifyContent:
-                            'center',
-                        minHeight: 72,
-                        alignItems:
-                            'center'
-                    }}
-                >
-                    {isLoading && (
-                        <CircularProgress
-                            size={24}
-                        />
-                    )}
-
-                    {!isLoading &&
-                        !hasMore &&
-                        documents.length >
-                            0 && (
-                            <Typography
-                                variant="caption"
-                                color="text.secondary"
-                            >
-                                You have reached the end of the archive.
-                            </Typography>
-                        )}
-                </Box>
-            )}
-        </Box>
-    );
+    return <>
+        <input type="search" aria-label="Search records" maxLength={100}
+            placeholder={links ? 'Search links' : 'Search responses'}
+            value={search} onChange={event => { changePage(0); setSearch(event.target.value); }} />
+        {failed ? <p role="alert">Couldn’t load records. <button onClick={() => {
+            setFailed(false); setRetry(retry + 1);
+        }}>Retry</button></p> : !result ? <p role="status">Loading…</p> : <>
+            {!result.documents.length && <p>{search ? 'No matching records.' :
+                links ? 'Links will appear here when someone uses Share link.' : 'No responses yet.'}</p>}
+            {result.documents.map((entry, i) => <Row key={entry.url ?? entry.createdAt + i} entry={entry} />)}
+            {(page > 0 || result.hasMore) && <footer>
+                <button disabled={!page} onClick={() => changePage(page - 1)}>Previous</button>
+                Page {page + 1}
+                <button disabled={!result.hasMore} onClick={() => changePage(page + 1)}>Next</button>
+            </footer>}
+        </>}
+    </>;
 }
 
-export default AdminDocuments;
+function Row({ entry }: { entry: Entry }) {
+    const [status, setStatus] = useState('Copy link');
+    const url = entry.url;
+    return <article className={styles.row}>
+        <div>
+            <strong>{entry.recipientName ? 'To ' + entry.recipientName : 'Unnamed recipient'}</strong>
+            <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(undefined, {
+                dateStyle: 'medium', timeStyle: 'short'
+            })}</time>
+        </div>
+        <div>
+            <span>{MODE_LABELS[entry.mode] || 'Unknown'}</span>
+            {url && <small>{entry.language} · {entry.intensity}/5</small>}
+            <p>{entry.request || 'No message'}</p>
+            {!url && <details><summary>View response</summary>
+                <p>{entry.response}</p>
+            </details>}
+            {entry.userId && <UserName id={entry.userId} />}
+            {status === 'Select link' && <input readOnly aria-label="Saved link" value={url}
+                onFocus={event => event.target.select()} />}
+        </div>
+        {url && <div className={styles.actions}>
+            <button onClick={async () => {
+                try { await navigator.clipboard.writeText(url); setStatus('Copied'); }
+                catch { setStatus('Select link'); }
+            }}>{status}</button>
+            <a href={url} target="_blank" rel="noreferrer">Open ↗</a>
+        </div>}
+    </article>;
+}

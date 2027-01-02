@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { getRoastDocuments } from '@/lib/db';
+import { getRoastDocuments, getLinks } from '@/lib/db';
 import { ADMIN_SESSION_COOKIE, isAdminSession } from '@/lib/admin-auth';
 
 const DEFAULT_LIMIT = 25;
@@ -26,12 +26,15 @@ export async function GET(request: Request) {
 		: DEFAULT_LIMIT;
 
 	try {
-		const documents = await getRoastDocuments(skip, limit + 1);
+		const search = searchParams.get('q')?.trim().slice(0, 100) ?? '';
+		const documents = searchParams.get('section') === 'links'
+			? await getLinks(skip, limit + 1, search)
+			: await getRoastDocuments(skip, limit + 1, search);
 
 		return NextResponse.json({
 			documents: documents.slice(0, limit),
 			hasMore: documents.length > limit,
-		});
+		}, { headers: { 'Cache-Control': 'private, no-store' } });
 	} catch {
 		return NextResponse.json({ error: 'Documents could not be loaded.' }, { status: 500 });
 	}
